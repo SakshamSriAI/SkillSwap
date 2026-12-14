@@ -9,9 +9,9 @@ function AppShell() {
   const { activeView } = useAppState();
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 md:flex-row">
+    <div className="flex min-h-screen flex-col bg-[#171717] text-[#F5F5F4] md:flex-row">
       <Sidebar />
-      <main className="min-w-0 flex-1 p-4 sm:p-6">
+      <main className="min-w-0 flex-1 px-4 py-5 sm:px-8 sm:py-7">
         <div className="mx-auto max-w-5xl">
           {activeView === 'overview' && <OverviewView />}
           {activeView === 'marketplace' && <MarketplaceView />}

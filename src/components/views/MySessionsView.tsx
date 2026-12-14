@@ -1,3 +1,4 @@
+import { Star } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useAppState } from '../../context/AppStateContext';
 import type { BookingStatus } from '../../types';
@@ -11,9 +12,9 @@ const TABS: Array<{ id: SessionTab; label: string }> = [
 ];
 
 const STATUS_STYLES: Record<BookingStatus, string> = {
-  Booked: 'bg-blue-50 text-blue-700',
-  Completed: 'bg-emerald-50 text-emerald-700',
-  Cancelled: 'bg-slate-100 text-slate-600',
+  Booked: 'border-[#EA580C]/40 bg-[#EA580C]/15 text-[#F97316]',
+  Completed: 'border-[#22A06B]/40 bg-[#22A06B]/15 text-[#22A06B]',
+  Cancelled: 'border-[#333333] bg-[#292929] text-[#A3A3A3]',
 };
 
 export function MySessionsView() {
@@ -100,10 +101,12 @@ export function MySessionsView() {
   };
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">My Sessions</h1>
-        <p className="mt-1 text-sm text-slate-600">
+    <div className="space-y-5">
+      <div className="border-b border-[#333333] pb-4">
+        <h1 className="text-xl font-semibold tracking-tight text-[#F5F5F4]">
+          My Sessions
+        </h1>
+        <p className="mt-1 text-sm text-[#A3A3A3]">
           Manage upcoming, completed, and cancelled sessions for{' '}
           {currentMember.name}.
         </p>
@@ -114,15 +117,15 @@ export function MySessionsView() {
           role="status"
           className={`rounded-md border px-4 py-2.5 text-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-              : 'border-red-300 bg-red-50 text-red-800'
+              ? 'border-[#22A06B]/50 bg-[#22A06B]/10 text-[#F5F5F4]'
+              : 'border-[#DC6262]/50 bg-[#DC6262]/10 text-[#F5F5F4]'
           }`}
         >
           {feedback.message}
         </div>
       )}
 
-      <div className="flex gap-2 border-b border-slate-200">
+      <div className="flex gap-1 border-b border-[#333333]">
         {TABS.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -130,10 +133,10 @@ export function MySessionsView() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+              className={`border-b-2 px-3.5 py-2 text-xs font-medium transition-colors ${
                 isActive
-                  ? 'border-blue-600 text-blue-700'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
+                  ? 'border-[#EA580C] text-[#F5F5F4]'
+                  : 'border-transparent text-[#A3A3A3] hover:text-[#F5F5F4]'
               }`}
             >
               {tab.label} ({counts[tab.id]})
@@ -143,7 +146,7 @@ export function MySessionsView() {
       </div>
 
       {filteredBookings.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">
+        <div className="rounded-lg border border-dashed border-[#333333] bg-[#222222] p-8 text-center text-sm text-[#A3A3A3]">
           No {activeTab.toLowerCase()} sessions found.
         </div>
       ) : (
@@ -159,28 +162,28 @@ export function MySessionsView() {
             return (
               <li
                 key={booking.id}
-                className="rounded-lg border border-slate-200 bg-white p-4 text-sm"
+                className="rounded-lg border border-[#333333] bg-[#222222] p-4 text-sm"
               >
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-slate-900">
+                      <span className="font-semibold text-[#F5F5F4]">
                         {offer?.title ?? booking.offerId}
                       </span>
                       <span
-                        className={`rounded px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[booking.status]}`}
+                        className={`rounded border px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLES[booking.status]}`}
                       >
                         {booking.status}
                       </span>
                     </div>
 
-                    <p className="text-xs text-slate-600">
+                    <p className="text-xs text-[#A3A3A3]">
                       Mentor: {mentor?.name ?? booking.mentorId} • Learner:{' '}
                       {learner?.name ?? booking.learnerId}
                     </p>
 
                     {slot && (
-                      <p className="text-xs text-slate-600">
+                      <p className="text-xs text-[#F5F5F4]">
                         {new Date(slot.startTime).toLocaleDateString()} •{' '}
                         {new Date(slot.startTime).toLocaleTimeString([], {
                           hour: '2-digit',
@@ -194,9 +197,15 @@ export function MySessionsView() {
                       </p>
                     )}
 
-                    <p className="text-xs text-slate-500">
-                      Booking ID: <span className="font-mono">{booking.id}</span>{' '}
-                      • Cost: {booking.creditCost} cr
+                    <p className="text-xs text-[#A3A3A3]">
+                      Booking ID:{' '}
+                      <span className="font-mono text-[#F5F5F4]">
+                        {booking.id}
+                      </span>{' '}
+                      • Cost:{' '}
+                      <span className="font-mono text-[#F5F5F4]">
+                        {booking.creditCost} cr
+                      </span>
                     </p>
                   </div>
 
@@ -205,7 +214,7 @@ export function MySessionsView() {
                       <button
                         type="button"
                         onClick={() => handleCancel(booking.id)}
-                        className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                        className="rounded-md border border-[#DC6262]/60 bg-[#292929] px-3 py-1.5 text-xs font-medium text-[#DC6262] transition-colors hover:bg-[#DC6262]/15"
                       >
                         Cancel Session
                       </button>
@@ -214,22 +223,25 @@ export function MySessionsView() {
                 </div>
 
                 {booking.status === 'Completed' && isLearner && (
-                  <div className="mt-3 border-t border-slate-100 pt-3">
+                  <div className="mt-3 border-t border-[#333333] pt-3">
                     {existingReview ? (
-                      <p className="text-xs text-slate-600">
-                        Your rating:{' '}
-                        <span className="font-semibold text-amber-600">
-                          {existingReview.rating}★
+                      <p className="inline-flex items-center gap-1.5 text-xs text-[#A3A3A3]">
+                        <span>Your rating:</span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-[#D69E36]">
+                          <Star className="h-3.5 w-3.5" />
+                          {existingReview.rating}
                         </span>
-                        {existingReview.comment
-                          ? ` — "${existingReview.comment}"`
-                          : ''}
+                        {existingReview.comment && (
+                          <span className="text-[#F5F5F4]">
+                            — &ldquo;{existingReview.comment}&rdquo;
+                          </span>
+                        )}
                       </p>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
                         <label
                           htmlFor={`rating-${booking.id}`}
-                          className="text-xs font-medium text-slate-700"
+                          className="text-xs font-medium text-[#A3A3A3]"
                         >
                           Rate session:
                         </label>
@@ -242,7 +254,7 @@ export function MySessionsView() {
                               [booking.id]: Number(e.target.value),
                             }))
                           }
-                          className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
+                          className="rounded-md border border-[#333333] bg-[#292929] px-2.5 py-1 text-xs text-[#F5F5F4] focus:border-[#EA580C] focus:outline-none"
                         >
                           {[5, 4, 3, 2, 1].map((stars) => (
                             <option key={stars} value={stars}>
@@ -260,12 +272,12 @@ export function MySessionsView() {
                             }))
                           }
                           placeholder="Optional feedback..."
-                          className="min-w-0 w-full rounded-md border border-slate-300 px-2.5 py-1 text-xs sm:w-auto sm:flex-1"
+                          className="min-w-0 w-full rounded-md border border-[#333333] bg-[#292929] px-2.5 py-1 text-xs text-[#F5F5F4] placeholder-[#A3A3A3] focus:border-[#EA580C] focus:outline-none sm:w-auto sm:flex-1"
                         />
                         <button
                           type="button"
                           onClick={() => handleRate(booking.id)}
-                          className="rounded-md bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700"
+                          className="rounded-md bg-[#EA580C] px-3 py-1 text-xs font-medium text-[#F5F5F4] transition-colors hover:bg-[#F97316]"
                         >
                           Submit Rating
                         </button>
