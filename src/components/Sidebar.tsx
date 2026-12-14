@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   CalendarCheck,
   Coins,
   Compass,
@@ -22,7 +23,7 @@ const NAV_ITEMS: Array<{
   { id: 'wallet', label: 'Wallet', icon: Wallet },
 ];
 
-export function Sidebar() {
+export function Sidebar({ onBackHome }: { onBackHome?: () => void }) {
   const {
     state,
     activeView,
@@ -107,7 +108,17 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="border-t border-[#333333] p-3">
+      <div className="space-y-2 border-t border-[#333333] p-3">
+        {onBackHome && (
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="flex w-full items-center justify-center gap-2 rounded-md border border-[#333333] bg-[#222222] px-3 py-2 text-xs font-medium text-[#A3A3A3] transition-colors hover:bg-[#292929] hover:text-[#F5F5F4]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to Home</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={resetDemoData}
