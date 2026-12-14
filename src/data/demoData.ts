@@ -27,7 +27,7 @@ export function createDemoData(now: Date = new Date()): PersistedAppData {
   const members: Member[] = [
     {
       id: 'mem-1',
-      name: 'Aarav Mehta',
+      name: 'Saksham Srivastava',
       email: 'aarav.mehta@skillswap.dev',
       role: 'Senior Frontend Engineer',
       bio: 'Specializes in React, TypeScript architecture, and web performance.',

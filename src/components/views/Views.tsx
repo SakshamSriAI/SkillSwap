@@ -48,6 +48,9 @@ export function OverviewView() {
             Welcome, {currentMember.name}
           </h1>
           <p className="mt-1 text-sm text-[#A3A3A3]">{currentMember.bio}</p>
+          <p className="mt-2 inline-block rounded border border-[#333333] bg-[#222222] px-2.5 py-1 text-xs font-medium text-[#F5F5F4]">
+            College Roll Number: 2601070029
+          </p>
         </div>
         <button
           type="button"
