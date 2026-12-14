@@ -2,11 +2,16 @@ import type {
   PersistedAppData,
   Review,
   SessionBooking,
+  SessionDuration,
+  SkillCategory,
+  SkillLevel,
+  SkillOffer,
   TimeSlot,
   Transaction,
 } from '../types';
 
 export const MAX_ACTIVE_BOOKINGS_PER_LEARNER = 3;
+export const FULL_REFUND_HOURS_THRESHOLD = 2;
 
 export interface WalletSummary {
   balance: number;
@@ -19,6 +24,54 @@ export type BookingResult =
       ok: true;
       booking: SessionBooking;
       transaction: Transaction;
+      nextState: PersistedAppData;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export type CancelBookingResult =
+  | {
+      ok: true;
+      booking: SessionBooking;
+      refundAmount: number;
+      transaction: Transaction | null;
+      nextState: PersistedAppData;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export type CompleteSessionResult =
+  | {
+      ok: true;
+      booking: SessionBooking;
+      transaction: Transaction;
+      nextState: PersistedAppData;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export type SubmitReviewResult =
+  | {
+      ok: true;
+      review: Review;
+      nextState: PersistedAppData;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export type CreateOfferResult =
+  | {
+      ok: true;
+      offer: SkillOffer;
+      slots: TimeSlot[];
       nextState: PersistedAppData;
     }
   | {
@@ -137,8 +190,8 @@ export function checkTimeOverlap(
 /**
  * Calculates the credit refund for cancelling a booking.
  * - Non-'Booked' bookings return 0.
- * - Full refund if cancelled at least 24 hours before the slot start (or if slot is omitted).
- * - 50% refund (rounded down) if cancelled within 24 hours of the slot start.
+ * - Full refund (100%) if cancelled at least 2 hours before the slot start (or if slot is omitted).
+ * - 50% refund (rounded down) if cancelled less than 2 hours before the slot start.
  */
 export function calculateRefund(
   booking: SessionBooking,
@@ -157,7 +210,7 @@ export function calculateRefund(
     (new Date(slot.startTime).getTime() - cancelledAt.getTime()) /
     (60 * 60_000);
 
-  if (hoursUntilStart >= 24) {
+  if (hoursUntilStart >= FULL_REFUND_HOURS_THRESHOLD) {
     return booking.creditCost;
   }
 
@@ -317,4 +370,377 @@ export function executeBooking(
   };
 
   return { ok: true, booking, transaction, nextState };
+}
+
+/**
+ * Cancels a Booked session, frees its slot, and issues at most one refund transaction.
+ */
+export function cancelBooking(
+  state: PersistedAppData,
+  params: {
+    bookingId: string;
+    memberId: string;
+    now?: Date;
+  },
+): CancelBookingResult {
+  const now = params.now ?? new Date();
+  const nowIso = now.toISOString();
+
+  const booking = state.bookings.find((b) => b.id === params.bookingId);
+  if (!booking) {
+    return { ok: false, error: 'Booking not found.' };
+  }
+
+  if (
+    booking.learnerId !== params.memberId &&
+    booking.mentorId !== params.memberId
+  ) {
+    return { ok: false, error: 'You are not authorized to cancel this session.' };
+  }
+
+  if (booking.status !== 'Booked') {
+    return {
+      ok: false,
+      error: `Cannot cancel a session that is already ${booking.status}.`,
+    };
+  }
+
+  const alreadyRefunded = state.transactions.some(
+    (tx) =>
+      tx.relatedBookingId === booking.id && tx.type === 'cancellation_refund',
+  );
+  if (alreadyRefunded) {
+    return { ok: false, error: 'Refund has already been issued for this booking.' };
+  }
+
+  const slot = state.slots.find((s) => s.id === booking.slotId);
+  const offer = state.offers.find((o) => o.id === booking.offerId);
+  const refundAmount = calculateRefund(booking, slot, now);
+
+  const updatedBooking: SessionBooking = {
+    ...booking,
+    status: 'Cancelled',
+    cancelledAt: nowIso,
+  };
+
+  const transaction: Transaction | null =
+    refundAmount > 0
+      ? {
+          id: generateUniqueId('tx'),
+          memberId: booking.learnerId,
+          type: 'cancellation_refund',
+          amount: refundAmount,
+          description: `Refund: ${offer?.title ?? booking.offerId}`,
+          relatedBookingId: booking.id,
+          createdAt: nowIso,
+        }
+      : null;
+
+  const nextState: PersistedAppData = {
+    ...state,
+    slots: state.slots.map((s) =>
+      s.id === booking.slotId ? { ...s, isBooked: false } : s,
+    ),
+    bookings: state.bookings.map((b) =>
+      b.id === booking.id ? updatedBooking : b,
+    ),
+    transactions: transaction
+      ? [transaction, ...state.transactions]
+      : state.transactions,
+  };
+
+  return {
+    ok: true,
+    booking: updatedBooking,
+    refundAmount,
+    transaction,
+    nextState,
+  };
+}
+
+/**
+ * Marks a Booked session as Completed and credits the mentor exactly once.
+ */
+export function completeSession(
+  state: PersistedAppData,
+  params: {
+    bookingId: string;
+    mentorId: string;
+    now?: Date;
+  },
+): CompleteSessionResult {
+  const now = params.now ?? new Date();
+  const nowIso = now.toISOString();
+
+  const booking = state.bookings.find((b) => b.id === params.bookingId);
+  if (!booking) {
+    return { ok: false, error: 'Booking not found.' };
+  }
+
+  const offer = state.offers.find((o) => o.id === booking.offerId);
+  if (
+    booking.mentorId !== params.mentorId ||
+    (offer && offer.mentorId !== params.mentorId)
+  ) {
+    return {
+      ok: false,
+      error: 'Only the mentor who owns this offer can complete the session.',
+    };
+  }
+
+  if (booking.status !== 'Booked') {
+    return {
+      ok: false,
+      error: `Cannot complete a session with status ${booking.status}.`,
+    };
+  }
+
+  const slot = state.slots.find((s) => s.id === booking.slotId);
+  if (!slot) {
+    return { ok: false, error: 'Associated time slot not found.' };
+  }
+
+  if (now.getTime() < new Date(slot.startTime).getTime()) {
+    return {
+      ok: false,
+      error: 'Session cannot be completed before its scheduled start time.',
+    };
+  }
+
+  const alreadyEarned = state.transactions.some(
+    (tx) =>
+      tx.relatedBookingId === booking.id && tx.type === 'session_earned',
+  );
+  if (alreadyEarned) {
+    return {
+      ok: false,
+      error: 'Earnings have already been credited for this session.',
+    };
+  }
+
+  const updatedBooking: SessionBooking = {
+    ...booking,
+    status: 'Completed',
+    completedAt: nowIso,
+  };
+
+  const transaction: Transaction = {
+    id: generateUniqueId('tx'),
+    memberId: booking.mentorId,
+    type: 'session_earned',
+    amount: booking.creditCost,
+    description: `Earned: ${offer?.title ?? booking.offerId}`,
+    relatedBookingId: booking.id,
+    createdAt: nowIso,
+  };
+
+  const nextState: PersistedAppData = {
+    ...state,
+    bookings: state.bookings.map((b) =>
+      b.id === booking.id ? updatedBooking : b,
+    ),
+    transactions: [transaction, ...state.transactions],
+  };
+
+  return {
+    ok: true,
+    booking: updatedBooking,
+    transaction,
+    nextState,
+  };
+}
+
+/**
+ * Submits a 1–5 star review for a Completed booking by its learner.
+ */
+export function submitSessionReview(
+  state: PersistedAppData,
+  params: {
+    bookingId: string;
+    reviewerId: string;
+    rating: number;
+    comment?: string;
+    now?: Date;
+  },
+): SubmitReviewResult {
+  const now = params.now ?? new Date();
+  const nowIso = now.toISOString();
+
+  const booking = state.bookings.find((b) => b.id === params.bookingId);
+  if (!booking) {
+    return { ok: false, error: 'Booking not found.' };
+  }
+
+  if (booking.learnerId !== params.reviewerId) {
+    return {
+      ok: false,
+      error: 'Only the learner who booked this session can rate it.',
+    };
+  }
+
+  if (booking.status !== 'Completed') {
+    return {
+      ok: false,
+      error: 'You can only rate a session after it has been completed.',
+    };
+  }
+
+  if (!Number.isInteger(params.rating) || params.rating < 1 || params.rating > 5) {
+    return { ok: false, error: 'Rating must be an integer between 1 and 5.' };
+  }
+
+  const alreadyReviewed = state.reviews.some(
+    (r) => r.bookingId === booking.id,
+  );
+  if (alreadyReviewed) {
+    return {
+      ok: false,
+      error: 'A rating has already been submitted for this booking.',
+    };
+  }
+
+  const review: Review = {
+    id: generateUniqueId('rev'),
+    bookingId: booking.id,
+    offerId: booking.offerId,
+    mentorId: booking.mentorId,
+    reviewerId: params.reviewerId,
+    rating: params.rating,
+    comment: params.comment?.trim() ?? '',
+    createdAt: nowIso,
+  };
+
+  const nextState: PersistedAppData = {
+    ...state,
+    reviews: [review, ...state.reviews],
+  };
+
+  return { ok: true, review, nextState };
+}
+
+/**
+ * Validates and creates a new SkillOffer along with at least one valid future TimeSlot.
+ */
+export function createSkillOffer(
+  state: PersistedAppData,
+  params: {
+    mentorId: string;
+    title: string;
+    description: string;
+    category: SkillCategory;
+    level: SkillLevel;
+    durationMinutes: SessionDuration;
+    creditCost: number;
+    slotStartTimes: string[];
+    now?: Date;
+  },
+): CreateOfferResult {
+  const now = params.now ?? new Date();
+  const nowIso = now.toISOString();
+
+  const title = params.title.trim();
+  const description = params.description.trim();
+
+  if (!title) {
+    return { ok: false, error: 'Skill title is required.' };
+  }
+  if (!description) {
+    return { ok: false, error: 'Description is required.' };
+  }
+  if (
+    !Number.isInteger(params.creditCost) ||
+    params.creditCost < 1 ||
+    params.creditCost > 5
+  ) {
+    return {
+      ok: false,
+      error: 'Credit cost must be a whole number between 1 and 5.',
+    };
+  }
+  if (params.durationMinutes !== 30 && params.durationMinutes !== 60) {
+    return { ok: false, error: 'Duration must be 30 or 60 minutes.' };
+  }
+
+  const cleanedStarts = params.slotStartTimes
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (cleanedStarts.length === 0) {
+    return {
+      ok: false,
+      error: 'At least one valid future time slot is required.',
+    };
+  }
+
+  const offerId = generateUniqueId('off');
+  const seenStartMs = new Set<number>();
+  const newSlots: TimeSlot[] = [];
+
+  for (const rawStart of cleanedStarts) {
+    const startDate = new Date(rawStart);
+    const startMs = startDate.getTime();
+    if (Number.isNaN(startMs)) {
+      return { ok: false, error: `Invalid slot date/time: "${rawStart}".` };
+    }
+    if (startMs <= now.getTime()) {
+      return {
+        ok: false,
+        error: 'All time slots must be in the future.',
+      };
+    }
+    if (seenStartMs.has(startMs)) {
+      return {
+        ok: false,
+        error: 'Duplicate time slots are not allowed.',
+      };
+    }
+
+    const endDate = new Date(startMs + params.durationMinutes * 60_000);
+    const overlapsNew = newSlots.some((existing) =>
+      checkTimeOverlap(
+        startDate.toISOString(),
+        endDate.toISOString(),
+        existing.startTime,
+        existing.endTime,
+      ),
+    );
+    if (overlapsNew) {
+      return {
+        ok: false,
+        error: 'Time slots within the same offer cannot overlap.',
+      };
+    }
+
+    seenStartMs.add(startMs);
+    newSlots.push({
+      id: generateUniqueId('slot'),
+      offerId,
+      mentorId: params.mentorId,
+      startTime: startDate.toISOString(),
+      endTime: endDate.toISOString(),
+      isBooked: false,
+      createdAt: nowIso,
+    });
+  }
+
+  const offer: SkillOffer = {
+    id: offerId,
+    mentorId: params.mentorId,
+    title,
+    description,
+    category: params.category,
+    level: params.level,
+    durationMinutes: params.durationMinutes,
+    creditCost: params.creditCost,
+    isActive: true,
+    createdAt: nowIso,
+  };
+
+  const nextState: PersistedAppData = {
+    ...state,
+    offers: [offer, ...state.offers],
+    slots: [...state.slots, ...newSlots],
+  };
+
+  return { ok: true, offer, slots: newSlots, nextState };
 }

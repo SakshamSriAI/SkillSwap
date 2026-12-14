@@ -7,12 +7,27 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { Member, NavView, PersistedAppData } from '../types';
+import type {
+  Member,
+  NavView,
+  PersistedAppData,
+  SessionDuration,
+  SkillCategory,
+  SkillLevel,
+} from '../types';
 import {
+  cancelBooking,
+  completeSession,
+  createSkillOffer,
   executeBooking,
   getActiveBookingCount,
   getWalletSummary,
+  submitSessionReview,
   type BookingResult,
+  type CancelBookingResult,
+  type CompleteSessionResult,
+  type CreateOfferResult,
+  type SubmitReviewResult,
   type WalletSummary,
 } from '../utils/businessLogic';
 import { loadAppState, resetAppState, saveAppState } from '../utils/storage';
@@ -27,6 +42,22 @@ interface AppStateContextValue {
   activeBookingCount: number;
   setCurrentMemberId: (memberId: string) => void;
   bookSession: (offerId: string, slotId: string, notes?: string) => BookingResult;
+  cancelSession: (bookingId: string) => CancelBookingResult;
+  completeMentorSession: (bookingId: string) => CompleteSessionResult;
+  rateSession: (
+    bookingId: string,
+    rating: number,
+    comment?: string,
+  ) => SubmitReviewResult;
+  createOffer: (input: {
+    title: string;
+    description: string;
+    category: SkillCategory;
+    level: SkillLevel;
+    durationMinutes: SessionDuration;
+    creditCost: number;
+    slotStartTimes: string[];
+  }) => CreateOfferResult;
   resetDemoData: () => void;
 }
 
@@ -87,6 +118,84 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [state, currentMember.id],
   );
 
+  const cancelSession = useCallback(
+    (bookingId: string): CancelBookingResult => {
+      const result = cancelBooking(state, {
+        bookingId,
+        memberId: currentMember.id,
+      });
+
+      if (result.ok) {
+        saveAppState(result.nextState);
+        setState(result.nextState);
+      }
+
+      return result;
+    },
+    [state, currentMember.id],
+  );
+
+  const completeMentorSession = useCallback(
+    (bookingId: string): CompleteSessionResult => {
+      const result = completeSession(state, {
+        bookingId,
+        mentorId: currentMember.id,
+      });
+
+      if (result.ok) {
+        saveAppState(result.nextState);
+        setState(result.nextState);
+      }
+
+      return result;
+    },
+    [state, currentMember.id],
+  );
+
+  const rateSession = useCallback(
+    (bookingId: string, rating: number, comment?: string): SubmitReviewResult => {
+      const result = submitSessionReview(state, {
+        bookingId,
+        reviewerId: currentMember.id,
+        rating,
+        comment,
+      });
+
+      if (result.ok) {
+        saveAppState(result.nextState);
+        setState(result.nextState);
+      }
+
+      return result;
+    },
+    [state, currentMember.id],
+  );
+
+  const createOffer = useCallback(
+    (input: {
+      title: string;
+      description: string;
+      category: SkillCategory;
+      level: SkillLevel;
+      durationMinutes: SessionDuration;
+      creditCost: number;
+      slotStartTimes: string[];
+    }): CreateOfferResult => {
+      const result = createSkillOffer(state, {
+        mentorId: currentMember.id,
+        ...input,
+      });
+
+      if (result.ok) {
+        saveAppState(result.nextState);
+        setState(result.nextState);
+      }
+
+      return result;
+    },
+    [state, currentMember.id],
+  );
+
   const resetDemoData = useCallback(() => {
     const fresh = resetAppState();
     setState(fresh);
@@ -103,6 +212,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       activeBookingCount,
       setCurrentMemberId,
       bookSession,
+      cancelSession,
+      completeMentorSession,
+      rateSession,
+      createOffer,
       resetDemoData,
     }),
     [
@@ -113,6 +226,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       activeBookingCount,
       setCurrentMemberId,
       bookSession,
+      cancelSession,
+      completeMentorSession,
+      rateSession,
+      createOffer,
       resetDemoData,
     ],
   );

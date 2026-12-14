@@ -34,7 +34,7 @@ export function Sidebar() {
   } = useAppState();
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white">
+    <aside className="flex w-full flex-col border-b border-slate-200 bg-white md:w-64 md:shrink-0 md:border-b-0 md:border-r">
       <div className="border-b border-slate-200 px-5 py-4">
         <div className="flex items-center gap-2">
           <Coins className="h-5 w-5 text-blue-600" />
@@ -70,7 +70,10 @@ export function Sidebar() {
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 p-3" aria-label="Primary Navigation">
+      <nav
+        className="flex flex-wrap gap-1 p-2 md:flex-1 md:flex-col md:space-y-1 md:p-3"
+        aria-label="Primary Navigation"
+      >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeView === item.id;
@@ -79,7 +82,7 @@ export function Sidebar() {
               key={item.id}
               type="button"
               onClick={() => setActiveView(item.id)}
-              className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
+              className={`flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors md:w-full md:gap-3 ${
                 isActive
                   ? 'bg-blue-50 text-blue-700'
                   : 'text-slate-700 hover:bg-slate-100'

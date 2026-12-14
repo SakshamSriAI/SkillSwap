@@ -228,7 +228,7 @@ export function MarketplaceView() {
                 </div>
               </div>
 
-              <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3">
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 sm:flex-nowrap">
                 {availableSlots.length > 0 ? (
                   <select
                     value={activeSlotId}
